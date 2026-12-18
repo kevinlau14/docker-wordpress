@@ -280,7 +280,7 @@ Les fichiers sont dans le dossier [`niveau3/`](niveau3/) :
 
 Les 3 services du `docker-compose.yml` :
 - **db** : MySQL 8.4 avec un health check, et **sans `ports:`**, donc inaccessible depuis l'hôte.
-- **wordpress** : construit depuis le Dockerfile du niveau 2 (`build: ../niveau2`), sur le port 3000, limité à 512 Mo, et lancé seulement quand MySQL est `healthy`.
+- **wordpress** : construit depuis le Dockerfile du niveau 2 (`build: ../niveau2`), sur le port 3000, et lancé seulement quand MySQL est `healthy`.
 - **phpmyadmin** : l'interface web de la base, sur le port 8081.
 
 ## 1. Préparer
@@ -303,12 +303,12 @@ Compose crée le réseau, construit l'image et démarre MySQL, puis WordPress et
 
 ![compose up](images/niveau3/02-up.png)
 
-Le `WARN` indique que le volume a été créé à la main au niveau 1 et pas par Compose. Ce n'est pas bloquant : Compose le réutilise quand même.
+Le `WARN` indique que le volume a été créé à la main au niveau 1 et pas par Compose.
 
 ```
 docker compose ps
 ```
-WordPress est sur `3000->80` et phpMyAdmin sur `8081->80`. MySQL affiche seulement `3306/tcp`, sans flèche : son port n'est pas publié.
+WordPress est sur `3000->80` et phpMyAdmin sur `8081->80`. MySQL affiche seulement `3306/tcp`.
 
 ![compose ps](images/niveau3/03-ps.png)
 
