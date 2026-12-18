@@ -2,6 +2,7 @@
 
 - [Niveau 1 : Novice](#niveau-1--novice)
 - [Niveau 2 : Engineer](#niveau-2--engineer)
+- [Niveau 3 : Architect](#niveau-3--architect)
 
 # Niveau 1 : Novice
 
@@ -265,3 +266,99 @@ docker inspect --format "{{.RestartCount}}" wordpress
 
 ---
 
+# Niveau 3 : Architect
+
+Objectifs : décrire toute la stack dans un `docker-compose.yml`, la lancer et l'arrêter avec `docker compose up` / `down`, ajouter phpMyAdmin sur le port 8081, et ne pas publier le port de MySQL sur l'hôte.
+
+Les fichiers sont dans le dossier [`niveau3/`](niveau3/) :
+
+| Fichier | Rôle |
+|---|---|
+| [`docker-compose.yml`](niveau3/docker-compose.yml) | décrit les 3 services, le réseau et les volumes |
+| [`.env.example`](niveau3/.env.example) | modèle des variables (sans les vrais mots de passe) |
+| [`.gitignore`](niveau3/.gitignore) | empêche d'envoyer le vrai `.env` sur GitHub |
+
+Les 3 services du `docker-compose.yml` :
+- **db** : MySQL 8.4 avec un health check, et **sans `ports:`**, donc inaccessible depuis l'hôte.
+- **wordpress** : construit depuis le Dockerfile du niveau 2 (`build: ../niveau2`), sur le port 3000, limité à 512 Mo, et lancé seulement quand MySQL est `healthy`.
+- **phpmyadmin** : l'interface web de la base, sur le port 8081.
+
+## 1. Préparer
+
+```
+docker rm -f wordpress db
+cd C:\Users\kevla\niveau3
+dir /a
+```
+Supprime les conteneurs du niveau 2, qui occupaient le port 3000 et les volumes, puis affiche les fichiers du dossier.
+
+![préparation](images/niveau3/01-rm-dir.png)
+
+## 2. Tout lancer en une commande
+
+```
+docker compose up -d
+```
+Compose crée le réseau, construit l'image et démarre MySQL, puis WordPress et phpMyAdmin une fois MySQL prêt.
+
+![compose up](images/niveau3/02-up.png)
+
+Le `WARN` indique que le volume a été créé à la main au niveau 1 et pas par Compose. Ce n'est pas bloquant : Compose le réutilise quand même.
+
+```
+docker compose ps
+```
+WordPress est sur `3000->80` et phpMyAdmin sur `8081->80`. MySQL affiche seulement `3306/tcp`, sans flèche : son port n'est pas publié.
+
+![compose ps](images/niveau3/03-ps.png)
+
+## 3. phpMyAdmin
+
+Sur http://localhost:8081, je me connecte avec l'utilisateur `wp`. phpMyAdmin joint MySQL par son nom (`db via TCP/IP`).
+
+![phpmyadmin](images/niveau3/04-phpmyadmin.png)
+
+Dans la table `wp_posts`, on retrouve l'article « Test Docker ».
+
+![wp_posts](images/niveau3/05-wp-posts.png)
+
+## 4. MySQL n'est pas accessible depuis l'hôte
+
+```
+docker compose port db 3306
+```
+La commande renvoie `:0` : aucun port de l'hôte n'est relié au 3306 de MySQL.
+
+![port db](images/niveau3/06-port-db.png)
+
+## 5. Tout arrêter
+
+```
+docker compose down
+```
+Arrête et supprime les 3 conteneurs et le réseau.
+
+![compose down](images/niveau3/07-down.png)
+
+```
+docker compose ps
+docker volume ls
+```
+Il n'y a plus aucun conteneur, mais `db-data` et `wp-data` sont toujours là.
+
+![ps et volumes](images/niveau3/08-ps-volumes.png)
+
+## 6. Relancer
+
+```
+docker compose up -d
+docker compose ps
+```
+Toute la stack revient en une seule commande.
+
+![relance](images/niveau3/09-up-relance.png)
+![ps relance](images/niveau3/10-ps-relance.png)
+
+L'article « Test Docker » est toujours là.
+
+![site](images/niveau3/11-site.png)

@@ -1,0 +1,56 @@
+# TP Docker - Niveau 3 : toute la stack dans un seul fichier
+
+services:
+  db:
+    image: mysql:8.4
+    env_file: .env
+    volumes:
+      - db-data:/var/lib/mysql
+    networks:
+      - backend
+    restart: unless-stopped
+    # Pas de "ports:" : MySQL n'est pas accessible depuis l'hote, seulement depuis le reseau backend
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -u root -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  wordpress:
+    build: ../niveau2          # reutilise le Dockerfile du niveau 2 (avec son healthcheck)
+    image: mon-wordpress
+    env_file: .env
+    ports:
+      - "3000:80"
+    volumes:
+      - wp-data:/var/www/html
+    networks:
+      - backend
+    restart: unless-stopped
+    mem_limit: 512m
+    depends_on:
+      db:
+        condition: service_healthy   # attend que MySQL soit pret
+
+  phpmyadmin:
+    image: phpmyadmin:5.2
+    environment:
+      PMA_HOST: db
+    ports:
+      - "8081:80"
+    networks:
+      - backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  db-data:
+    name: db-data    # reutilise le volume des niveaux 1 et 2
+  wp-data:
+    name: wp-data
+
+networks:
+  backend:
