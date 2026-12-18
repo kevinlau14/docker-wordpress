@@ -1,4 +1,9 @@
-# TP Docker – Niveau 1 : WordPress + MySQL en CLI
+# TP Docker – WordPress + MySQL
+
+- [Niveau 1 : Novice](#niveau-1--novice)
+- [Niveau 2 : Engineer](#niveau-2--engineer)
+
+# Niveau 1 : Novice
 
 Déployer WordPress et MySQL avec la CLI Docker (réseau dédié, volumes, port 3000) et prouver que les données survivent à la suppression des conteneurs.
 
@@ -112,7 +117,7 @@ Montre les deux conteneurs sur le même réseau : `db` en 172.20.0.2 et `wordpre
 
 ---
 
-## Erreurs rencontrées
+## Erreurs rencontrées (niveau 1)
 
 ### 1. `invalid reference format` / `'-e' n'est pas reconnu`
 
@@ -144,3 +149,141 @@ Montre les deux conteneurs sur le même réseau : `db` en 172.20.0.2 et `wordpre
 
 - **Cause** : j'avais tapé `docker stop` sans dire quel conteneur arrêter.
 - **Correction** : `docker stop wordpress db`.
+
+---
+
+# Niveau 2 : Engineer
+
+Objectifs : un Dockerfile basé sur WordPress, un health check, une restart policy, une limite de 512 Mo de mémoire, l'inspection du réseau et les mots de passe dans un fichier `.env`.
+
+Les fichiers sont dans le dossier [`niveau2/`](niveau2/) :
+
+| Fichier | Rôle |
+|---|---|
+| [`Dockerfile`](niveau2/Dockerfile) | part de l'image WordPress et ajoute un health check |
+| [`.env.example`](niveau2/.env.example) | modèle des variables (sans les vrais mots de passe) |
+| [`.gitignore`](niveau2/.gitignore) | empêche d'envoyer le vrai `.env` sur GitHub |
+
+Le vrai `.env` reste sur mon PC : il contient les mots de passe et n'est donc pas versionné.
+
+## 1. Les fichiers du dossier
+
+```
+cd C:\Users\kevla\niveau2
+dir /a
+```
+`dir /a` affiche aussi les fichiers cachés comme `.env`.
+
+![dir](images/niveau2/01-dir.png)
+
+Le Dockerfile :
+```dockerfile
+FROM wordpress:latest
+LABEL description="WordPress personnalise - TP Docker niveau 2"
+HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 \
+  CMD curl -fs -o /dev/null http://localhost/ || exit 1
+```
+Toutes les 30 secondes, Docker teste que le site répond. Après 3 échecs, le conteneur passe en `unhealthy`.
+
+## 2. Construire l'image
+
+```
+docker build -t mon-wordpress .
+docker images
+```
+`build` crée l'image à partir du Dockerfile, `-t` lui donne un nom et `.` indique le dossier courant.
+
+![build](images/niveau2/02-build.png)
+![images](images/niveau2/03-images.png)
+
+## 3. Lancer MySQL avec le `.env` et une restart policy
+
+```
+docker run -d --name db --network wp-net --env-file .env --restart unless-stopped -v db-data:/var/lib/mysql mysql:8.4
+```
+`--env-file .env` lit les variables dans le fichier : il n'y a plus de mot de passe dans la commande. `--restart unless-stopped` relance le conteneur s'il plante, sauf si je l'arrête moi-même.
+
+![run mysql](images/niveau2/04-run-mysql.png)
+
+```
+docker logs db 2>&1 | findstr "ready for connections"
+```
+MySQL est prêt sur le port 3306. Il n'y a pas de serveur temporaire cette fois, parce que la base existait déjà dans le volume.
+
+![logs mysql](images/niveau2/05-logs-mysql.png)
+
+## 4. Lancer WordPress avec mon image et 512 Mo de mémoire
+
+```
+docker run -d --name wordpress --network wp-net --env-file .env --restart unless-stopped --memory 512m -v wp-data:/var/www/html -p 3000:80 mon-wordpress
+```
+On lance `mon-wordpress` (mon image) à la place de `wordpress`, et `--memory 512m` limite la RAM.
+
+![run wordpress](images/niveau2/06-run-wordpress.png)
+
+## 5. Vérifier le health check
+
+```
+docker ps
+```
+Au démarrage, le statut est `(health: starting)`. Il passe à `(healthy)` une fois le premier test réussi.
+
+![health starting](images/niveau2/07-ps-starting.png)
+![healthy](images/niveau2/08-ps-healthy.png)
+
+## 6. Vérifier la restart policy et la limite mémoire
+
+```
+docker inspect --format "{{.State.Health.Status}}" wordpress
+docker inspect --format "{{.HostConfig.RestartPolicy.Name}}" wordpress
+docker stats --no-stream wordpress
+```
+Résultats : `healthy`, `unless-stopped`, et `60.98MiB / 512MiB` (la limite est bien appliquée).
+
+![inspect et stats](images/niveau2/09-inspect-stats.png)
+
+## 7. Inspecter le réseau
+
+```
+docker network inspect wp-net
+```
+`db` (172.20.0.2) et `wordpress` (172.20.0.3) sont sur le même réseau bridge.
+
+![network inspect](images/niveau2/10-network-inspect.png)
+
+## 8. Le site fonctionne toujours
+
+L'article « Test Docker » du niveau 1 est toujours là : les volumes ont été réutilisés.
+
+![site](images/niveau2/11-site.png)
+
+## 9. Bonus : tester la restart policy
+
+```
+docker exec wordpress kill 1
+docker ps
+docker inspect --format "{{.RestartCount}}" wordpress
+```
+`kill 1` arrête le processus principal du conteneur, ce qui simule un crash. Docker le relance tout seul : il est `Up 9 seconds` alors qu'il a été créé une minute plus tôt, et `RestartCount` vaut `1`.
+
+![kill et ps](images/niveau2/12-kill-ps.png)
+![restart count](images/niveau2/13-restart-count.png)
+
+---
+
+## Erreurs rencontrées (niveau 2)
+
+### 1. Les commandes `docker` ne répondaient plus
+
+- **Cause** : Docker Desktop n'était pas lancé. Sans lui, le moteur Docker ne tourne pas, et la CLI n'a rien à qui parler.
+- **Correction** : j'ai lancé Docker Desktop, attendu « Engine running », puis vérifié avec `docker version` (parties Client et Server).
+
+### 2. `findstr` affichait des lignes en trop
+
+- **Cause** : `findstr "ready for connections"` cherche chaque mot séparément (« ready » OU « for » OU « connections »).
+- **Correction** : pour chercher la phrase exacte, on utilise `findstr /C:"ready for connections"`.
+
+### 3. Le filtre `docker ps -a --filter "name=db"` montrait d'autres conteneurs
+
+- **Cause** : le filtre `name=` cherche les noms qui **contiennent** le texte. Il attrapait donc aussi `jarvis-lab-glpi-db-1`, `tp2-db-1`, etc.
+- **Correction** : rien à corriger, ce sont des conteneurs d'autres projets. Pour un nom exact, on peut écrire `--filter "name=^db$"`.
