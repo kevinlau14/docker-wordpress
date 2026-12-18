@@ -5,9 +5,8 @@
 
 # Niveau 1 : Novice
 
-Déployer WordPress et MySQL avec la CLI Docker (réseau dédié, volumes, port 3000) et prouver que les données survivent à la suppression des conteneurs.
+Déployer WordPress et MySQL avec la CLI Docker et prouver que les données survivent à la suppression des conteneurs.
 
-Environnement : Windows 11, invite de commandes (cmd), Docker 29.10.2.
 
 ---
 
@@ -28,7 +27,7 @@ docker network create wp-net
 docker volume create db-data
 docker volume create wp-data
 ```
-Le réseau permet aux conteneurs de se joindre par leur nom. Les volumes gardent les données.
+Le réseau permet aux conteneurs de se joindre par leur nom. 
 
 ![réseau et volumes](images/02-network-volumes.png)
 
@@ -44,7 +43,7 @@ Lance MySQL en arrière-plan sur le réseau `wp-net`. Les `-e` créent la base e
 ```
 docker logs db
 ```
-Affiche les logs : `ready for connections ... port: 3306` veut dire que MySQL est prêt.
+Affiche les logs : `ready for connections ... port: 3306`, MySQL est prêt.
 
 ![logs MySQL](images/04-logs-mysql.png)
 
@@ -60,7 +59,7 @@ Lance WordPress sur le même réseau. Il joint MySQL par son nom (`db:3306`), et
 ```
 docker ps
 ```
-Liste les conteneurs actifs : les deux sont `Up`.
+Liste les conteneurs actifs, les deux sont `Up`.
 
 ![docker ps](images/05b-docker-ps.png)
 
@@ -85,7 +84,7 @@ Arrête puis supprime les deux conteneurs.
 docker ps -a
 docker volume ls
 ```
-`db` et `wordpress` ont disparu (les autres conteneurs viennent d'anciens projets), mais `db-data` et `wp-data` sont toujours là.
+`db` et `wordpress` ont disparu (les autres conteneurs viennent d'un projets entreprise), mais `db-data` et `wp-data` sont toujours là.
 
 ![docker ps -a](images/09-ps-a.png)
 ![docker volume ls](images/09b-volume-ls.png)
@@ -101,7 +100,7 @@ Ce sont de nouveaux conteneurs (leurs IDs ont changé), mais ils utilisent les m
 
 ![relance](images/10-relance-ps.png)
 
-L'article « Test Docker » est toujours là, sans réinstallation : **le conteneur est jetable, le volume persiste.**
+L'article « Test Docker » est toujours là, sans réinstallation.
 
 ![article après relance](images/11-article-apres.png)
 
@@ -123,8 +122,8 @@ Montre les deux conteneurs sur le même réseau : `db` en 172.20.0.2 et `wordpre
 
 ![erreur antislash](images/err-01-antislash.png)
 
-- **Cause** : j'avais écrit la commande sur plusieurs lignes avec `\`. Ce caractère sert à continuer une commande sous Linux et Mac, pas dans cmd sous Windows. cmd a donc lu chaque ligne comme une commande séparée.
-- **Correction** : j'ai écrit la commande sur une seule ligne (dans cmd, on peut aussi utiliser `^`).
+- **Cause** : j'avais écrit la commande sur plusieurs lignes avec `\`. cmd a donc lu chaque ligne comme une commande séparée.
+- **Correction** : j'ai écrit la commande sur une seule ligne.
 
 ### 2. `ready for connections` avec `port: 0` dans les logs
 
@@ -138,12 +137,8 @@ Montre les deux conteneurs sur le même réseau : `db` en 172.20.0.2 et `wordpre
 - **Cause** : je n'avais pas noté le mot de passe choisi à l'installation.
 - **Correction** : comme j'étais encore connecté, j'en ai défini un nouveau dans **Comptes → Profil**.
 
-### 4. Mon article n'apparaissait pas
 
-- **Cause** : « Bonjour tout le monde ! » est l'article créé par défaut par WordPress. Le mien était resté en brouillon, parce qu'il faut cliquer deux fois sur « Publier » pour confirmer.
-- **Correction** : j'ai confirmé la publication, et l'article est apparu.
-
-### 5. `'docker stop' requires at least 1 argument`
+### 4. `'docker stop' requires at least 1 argument`
 
 ![docker stop sans argument](images/err-05-docker-stop.png)
 
@@ -164,7 +159,7 @@ Les fichiers sont dans le dossier [`niveau2/`](niveau2/) :
 | [`.env.example`](niveau2/.env.example) | modèle des variables (sans les vrais mots de passe) |
 | [`.gitignore`](niveau2/.gitignore) | empêche d'envoyer le vrai `.env` sur GitHub |
 
-Le vrai `.env` reste sur mon PC : il contient les mots de passe et n'est donc pas versionné.
+Le vrai `.env` reste sur mon PC, il contient les mots de passe et n'est donc pas versionné.
 
 ## 1. Les fichiers du dossier
 
@@ -208,8 +203,7 @@ docker run -d --name db --network wp-net --env-file .env --restart unless-stoppe
 ```
 docker logs db 2>&1 | findstr "ready for connections"
 ```
-MySQL est prêt sur le port 3306. Il n'y a pas de serveur temporaire cette fois, parce que la base existait déjà dans le volume.
-
+MySQL est prêt sur le port 3306. 
 ![logs mysql](images/niveau2/05-logs-mysql.png)
 
 ## 4. Lancer WordPress avec mon image et 512 Mo de mémoire
@@ -253,7 +247,7 @@ docker network inspect wp-net
 
 ## 8. Le site fonctionne toujours
 
-L'article « Test Docker » du niveau 1 est toujours là : les volumes ont été réutilisés.
+L'article « Test Docker » du niveau 1 est toujours là, les volumes ont été réutilisés.
 
 ![site](images/niveau2/11-site.png)
 
@@ -271,19 +265,3 @@ docker inspect --format "{{.RestartCount}}" wordpress
 
 ---
 
-## Erreurs rencontrées (niveau 2)
-
-### 1. Les commandes `docker` ne répondaient plus
-
-- **Cause** : Docker Desktop n'était pas lancé. Sans lui, le moteur Docker ne tourne pas, et la CLI n'a rien à qui parler.
-- **Correction** : j'ai lancé Docker Desktop, attendu « Engine running », puis vérifié avec `docker version` (parties Client et Server).
-
-### 2. `findstr` affichait des lignes en trop
-
-- **Cause** : `findstr "ready for connections"` cherche chaque mot séparément (« ready » OU « for » OU « connections »).
-- **Correction** : pour chercher la phrase exacte, on utilise `findstr /C:"ready for connections"`.
-
-### 3. Le filtre `docker ps -a --filter "name=db"` montrait d'autres conteneurs
-
-- **Cause** : le filtre `name=` cherche les noms qui **contiennent** le texte. Il attrapait donc aussi `jarvis-lab-glpi-db-1`, `tp2-db-1`, etc.
-- **Correction** : rien à corriger, ce sont des conteneurs d'autres projets. Pour un nom exact, on peut écrire `--filter "name=^db$"`.
